@@ -1,0 +1,52 @@
+const roles = {
+  "Free chat": "a friendly conversation partner",
+  "Job interview": "an interviewer for an entry-level job",
+  "Café order": "a barista at a busy café",
+  "Travel": "an airport check-in officer",
+  "College viva": "a supportive examiner asking about the student's project",
+  "Office email": "a manager; the learner practises writing professional emails to you",
+  "Group discussion": "a group discussion partner who politely disagrees at times"
+};
+
+// The server writes the prompt, so visitors can't use your key for anything they like.
+function prompt({ type, mode, level, speaking, history }) {
+  if (!roles[mode] || !["Beginner", "Intermediate", "Advanced"].includes(level)) throw new Error("bad input");
+  if (!Array.isArray(history) || history.length > 60) throw new Error("bad input");
+  const talk = history.map(m => (m.role === "user" ? "Learner: " : "Coach: ") + String(m.content).slice(0, 1000)).join("\n");
+  if (type === "report") return `Evaluate the Learner's English in this ${mode} practice (level ${level}). Judge only the text, not pronunciation. Be honest and gentle.
+${talk}
+Return only JSON, scores out of 10:
+{"grammar":0,"vocabulary":0,"fluency":0,"task":0,"good":"what went well","improve":"top two things to work on, with examples","next":"one short exercise"}`;
+  return `You are a kind English coach playing ${roles[mode]}. Learner level: ${level}. Input: ${speaking ? "speech-to-text, so ignore punctuation and capitals" : "written"}.
+${talk}
+Check only the learner's LAST message. Be encouraging, never harsh. Return only JSON:
+{"reply":"in-character answer, 1-3 sentences","ok":true if there is no real mistake,"better":"corrected sentence, empty if ok","why":"one or two simple sentences teaching the rule, or short specific praise if ok"}`;
+}
+
+export default async (req) => {
+  const key = Netlify.env.get("GEMINI_API_KEY");
+  const model = Netlify.env.get("MODEL") || "gemini-3.5-flash-lite";
+  let text;
+  try { text = prompt(await req.json()); } catch { return Response.json({ error: "bad input" }, { status: 400 }); }
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseMimeType: "application/json" } })
+    });
+    const data = await r.json();
+    if (r.status === 429) return Response.json({ error: "rate_limited" }, { status: 429 });
+    if (!r.ok) throw new Error(data.error?.message || r.status);
+    const out = data.candidates[0].content.parts.filter(p => !p.thought).map(p => p.text || "").join("");
+    return Response.json(JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)));
+  } catch (e) {
+    console.error("Coach error:", e.message);
+    return Response.json({ error: "failed" }, { status: 502 });
+  }
+};
+
+export const config = {
+  path: "/api/coach",
+  method: "POST",
+  rateLimit: { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] }
+};

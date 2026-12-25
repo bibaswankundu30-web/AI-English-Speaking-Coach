@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpeakWell: AI English Coach</title>
+<meta name="claude:search" content="An AI English coach for practising writing and speaking. Pick a scenario such as a job interview or café order, chat, get gentle grammar corrections, and receive a scored report on the conversation.">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3f6;--card:#fff;--ink:#17263c;--mute:#56657a;--line:#c9d6de;--pen:#0f7a62;--tint:#e2f3ec;--me:#1f4e8c;--meink:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111a27;--card:#1a2636;--ink:#e8eef5;--mute:#a3b2c5;--line:#32445a;--pen:#63d3b3;--tint:#15372f;--me:#a9cbf5;--meink:#0f1d30}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111a27;--card:#1a2636;--ink:#e8eef5;--mute:#a3b2c5;--line:#32445a;--pen:#63d3b3;--tint:#15372f;--me:#a9cbf5;--meink:#0f1d30}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;padding:12px;gap:10px}
+h1{font:600 1.5rem Literata,Georgia,serif;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],.go{background:var(--pen);border-color:var(--pen);color:var(--bg);font-weight:700}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 14px;border-radius:14px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--me);color:var(--meink)}
+.fix{align-self:flex-end;max-width:88%;background:var(--tint);border-left:4px solid var(--pen);padding:8px 12px;border-radius:4px}
+.fix b{color:var(--pen)}
+textarea{flex:1;min-width:0;resize:none}
+#status{color:var(--mute);font-size:.9rem;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+<div class="row" style="justify-content:space-between"><h1>SpeakWell</h1><button id="report">Get my report</button></div>
+<div class="row">
+<select id="mode" aria-label="Scenario"></select>
+<select id="level" aria-label="Your level"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select>
+<button id="write" aria-pressed="true">Writing</button><button id="speak" aria-pressed="false">Speaking</button>
+</div>
+<div id="log" aria-live="polite"></div>
+<div id="status"></div>
+<div class="row" style="flex-wrap:nowrap">
+<button id="mic" hidden>Talk</button>
+<textarea id="text" rows="2" placeholder="Type in English…" aria-label="Your message"></textarea>
+<button id="send" class="go">Send</button>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const modes={
+"Free chat":["a friendly conversation partner","Hi! How has your day been so far?"],
+"Job interview":["an interviewer for an entry-level job","Welcome! Could you tell me a little about yourself?"],
+"Café order":["a barista at a busy café","Hello! What can I get for you today?"],
+"Travel":["an airport check-in officer","Good morning. May I know where you are flying to?"],
+"College viva":["a supportive examiner asking about the student's project","Let’s begin. What is your project about?"],
+"Office email":["a manager; the learner practises writing professional emails to you","Please write me an email asking for two days of leave."],
+"Group discussion":["a group discussion partner who politely disagrees at times","Today’s topic: is online learning better than classroom learning? What do you think?"]};
+let history=[],fixes=[],speaking=false,busy=false,rec=null,session=0;
+for(const m in modes)$("mode").add(new Option(m));
+
+function add(cls,text){const d=document.createElement("div");d.className=cls;d.textContent=text;$("log").append(d);$("log").scrollTop=1e9;return d}
+function say(t){if(speaking&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-IN";u.rate=.95;speechSynthesis.speak(u)}}
+function reset(){session++;history=[];fixes=[];$("log").textContent="";$("status").textContent="";const o=modes[$("mode").value][1];history.push({role:"assistant",content:o});add("msg",o);say(o)}
+function setSpeak(v){speaking=v;$("speak").setAttribute("aria-pressed",v);$("write").setAttribute("aria-pressed",!v);$("mic").hidden=!v;if(!v){rec&&rec.stop();window.speechSynthesis&&speechSynthesis.cancel()}else{say(history.at(-1).content);$("status").textContent="Press Talk, or use your keyboard’s voice typing."}}
+
+async function ask(type){
+  const res=await fetch("/api/coach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,mode:$("mode").value,level:$("level").value,speaking,history})});
+  if(!res.ok)throw{code:res.status===429?"rate_limited":"failed"};
+  return res.json();
+}
+function fail(e){$("status").textContent=e.code==="rate_limited"?"Too many requests. Wait a minute, then try again.":"The coach couldn’t answer. Please try again."}
+function lock(v){busy=v;$("send").disabled=$("report").disabled=v}
+
+async function send(){
+  const t=$("text").value.trim();if(!t||busy)return;
+  rec&&rec.stop();lock(true);const s=session;
+  const mine=add("msg me",t);history.push({role:"user",content:t});$("text").value="";$("status").textContent="Coach is thinking…";
+  try{
+    const r=await ask("chat");
+    if(s!==session)return;
+    const f=document.createElement("div");f.className="fix";
+    const b=document.createElement("b");b.textContent=r.ok?"Well said":"Try: "+r.better;
+    f.append(b,document.createElement("br"),String(r.why));mine.after(f);
+    if(!r.ok)fixes.push(r.why);
+    history.push({role:"assistant",content:String(r.reply)});add("msg",r.reply);say(r.reply);$("status").textContent="";
+  }catch(e){if(s===session){history.pop();mine.remove();$("text").value=t;fail(e)}}
+  finally{lock(false)}
+}
+
+async function report(){
+  if(busy)return;
+  if(history.length<3){$("status").textContent="Send at least one message first.";return}
+  lock(true);const s=session;$("status").textContent="Writing your report…";
+  try{
+    const r=await ask("report");
+    if(s!==session)return;
+    add("msg",`Your report
+Grammar: ${r.grammar}/10
+Vocabulary: ${r.vocabulary}/10
+Fluency: ${r.fluency}/10
+Handling the situation: ${r.task}/10
+
+What went well: ${r.good}
+
+Work on: ${r.improve}
+
+Practise next: ${r.next}`);$("status").textContent="";
+  }catch(e){if(s===session)fail(e)}
+  finally{lock(false)}
+}
+
+$("mic").onclick=()=>{
+  if(rec){rec.stop();return}
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const no=()=>{$("status").textContent="The mic isn’t available here. Tap the text box and use your keyboard’s voice typing."};
+  if(!R)return no();
+  try{
+    window.speechSynthesis&&speechSynthesis.cancel();
+    const r=new R(),before=$("text").value;r.lang="en-IN";r.interimResults=true;r.continuous=true;
+    r.onresult=e=>{$("text").value=(before+" "+[...e.results].map(x=>x[0].transcript).join("")).trim()};
+    r.onerror=no;r.onend=()=>{rec=null;$("mic").textContent="Talk"};
+    r.start();rec=r;$("mic").textContent="Stop";$("status").textContent="Listening… press Stop, check the text, then Send.";
+  }catch(e){no()}
+};
+$("send").onclick=send;$("report").onclick=report;
+$("text").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
+$("mode").onchange=()=>{rec&&rec.stop();reset()};
+$("write").onclick=()=>setSpeak(false);$("speak").onclick=()=>setSpeak(true);
+reset();
+</script>
+</body>
+</html>
