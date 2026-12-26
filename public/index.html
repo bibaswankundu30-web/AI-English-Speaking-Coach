@@ -28,17 +28,26 @@ button[aria-pressed=true],.go{background:var(--pen);border-color:var(--pen);colo
 textarea{flex:1;min-width:0;resize:none;border-radius:20px}
 #mic.on{background:#c62f45;color:#fff;animation:p 1.2s infinite}@keyframes p{50%{box-shadow:0 0 0 8px #c62f4540}}
 @media(prefers-reduced-motion:reduce){#mic.on{animation:none}}
+dialog{width:min(560px,94vw);max-height:88dvh;overflow-y:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px}
+dialog::backdrop{background:#0008}dialog input{font:inherit;width:100%;margin:5px 0;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+dialog .row{flex-wrap:wrap;margin-top:10px}svg{width:100%;display:block}meter{width:100%;height:14px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>SpeakWell</h1><div class="row"><button id="new">＋ New chat</button><button id="report">📊 Report</button></div></header>
+<header><h1>SpeakWell</h1><div class="row"><button id="new">＋ New chat</button><button id="report">✅ Finish &amp; save</button><button id="progress">📈 Progress</button><button id="account">Sign in</button></div></header>
 <div id="chips" role="group" aria-label="Scenario"></div>
 <div class="row"><button id="write" aria-pressed="true">✍️ Writing</button><button id="speak" aria-pressed="false">🎙️ Speaking</button><select id="level" aria-label="Your level"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select></div>
 <div id="log" aria-live="polite"></div>
 <div id="status"></div>
 <div class="row"><button id="mic" hidden>🎤 Talk</button><textarea id="text" rows="2" placeholder="Type in English…" aria-label="Your message"></textarea><button id="send" class="go">Send</button></div>
 </main>
+<dialog id="login"><h2>Your account</h2>
+<input id="name" placeholder="Name (for new accounts)" autocomplete="name"><input id="email" type="email" placeholder="Email" autocomplete="email"><input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+<div class="row"><button id="in" class="go">Sign in</button><button id="up">Create account</button><button id="forgot">Forgot password</button><button data-close>Close</button></div>
+<p id="msg" role="status"></p><small>We save your scores and feedback to show your progress. You can delete them at any time.</small></dialog>
+<dialog id="board"><h2>Your progress</h2><div id="stats"></div><div class="row"><button data-close class="go">Close</button><button id="wipe">Delete my history</button></div></dialog>
+<script src="/auth.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const modes={
@@ -54,10 +63,17 @@ for(const m in modes){const b=document.createElement("button");b.textContent=m;b
 
 function add(cls,text){const d=document.createElement("div");d.className=cls;d.textContent=text;$("log").append(d);$("log").scrollTop=1e9;return d}
 function say(t){if(speaking&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-IN";u.rate=.95;speechSynthesis.speak(u)}}
-function reset(){stopRec();window.speechSynthesis&&speechSynthesis.cancel();$("text").value="";for(const b of $("chips").children)b.setAttribute("aria-pressed",b.textContent===mode);session++;history=[];fixes=[];$("log").textContent="";$("status").textContent="";const o=modes[mode][1];history.push({role:"assistant",content:o});add("msg",o);say(o)}
+let user=null,done=true;
+function autosave(){
+  if(!user||done||busy||!history.some(m=>m.role==="user"))return;
+  done=true;
+  ask("report").then(r=>tell(r.saved?"Your last chat was saved.":"Your last chat couldn’t be saved.")).catch(()=>tell("Your last chat couldn’t be saved."));
+}
+function reset(){autosave();stopRec();window.speechSynthesis&&speechSynthesis.cancel();$("text").value="";for(const b of $("chips").children)b.setAttribute("aria-pressed",b.textContent===mode);session++;history=[];fixes=[];$("log").textContent="";$("status").textContent="";const o=modes[mode][1];history.push({role:"assistant",content:o});add("msg",o);say(o)}
 function setSpeak(v){speaking=v;$("speak").setAttribute("aria-pressed",v);$("write").setAttribute("aria-pressed",!v);$("mic").hidden=!v;if(!v){stopRec();window.speechSynthesis&&speechSynthesis.cancel()}else{say(history.at(-1).content);$("status").textContent="Press Talk, speak, then press Stop."}}
 
 async function ask(type){
+  if(user)await Auth.refreshSession().catch(()=>{});
   const res=await fetch("/api/coach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,mode,level:$("level").value,speaking,history})});
   if(!res.ok)throw{code:res.status===429?"rate_limited":"failed"};
   return res.json();
@@ -68,7 +84,7 @@ function lock(v){busy=v;$("send").disabled=$("report").disabled=v}
 async function send(){
   const t=$("text").value.trim();if(!t||busy)return;
   stopRec();lock(true);const s=session;
-  const mine=add("msg me",t);history.push({role:"user",content:t});$("text").value="";$("status").textContent="Coach is thinking…";
+  const mine=add("msg me",t);history.push({role:"user",content:t});done=false;$("text").value="";$("status").textContent="Coach is thinking…";
   try{
     const r=await ask("chat");
     if(s!==session)return;
@@ -84,6 +100,7 @@ async function send(){
 async function report(){
   if(busy||rec)return;
   if(history.length<3){$("status").textContent="Send at least one message first.";return}
+  if(user&&done){tell("This chat is already saved. Send a new message first.");return}
   lock(true);const s=session;$("status").textContent="Writing your report…";
   try{
     const r=await ask("report");
@@ -98,7 +115,7 @@ What went well: ${r.good}
 
 Work on: ${r.improve}
 
-Practise next: ${r.next}`);$("status").textContent="";
+Practise next: ${r.next}`);done=!user||r.saved;tell(!user?"Sign in to save your results.":r.saved?"Saved to your progress.":"Couldn’t save this result. Try again.");
   }catch(e){if(s===session)fail(e)}
   finally{lock(false)}
 }
@@ -153,6 +170,65 @@ $("text").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preve
 $("new").onclick=reset;
 $("write").onclick=()=>setSpeak(false);$("speak").onclick=()=>setSpeak(true);
 reset();
+
+const skills=["grammar","vocabulary","fluency","task"];
+const avg=x=>skills.reduce((a,k)=>a+x[k],0)/4;
+const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+function setUser(u){user=u;$("account").textContent=u?"Sign out":"Sign in"}
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+async function auth(fn){
+  $("msg").textContent="Please wait…";
+  try{await fn()}catch(e){$("msg").textContent=e.message||"Something went wrong."}
+}
+function signedIn(u){setUser(u);$("pass").value="";$("login").close();tell("Signed in.")}
+$("account").onclick=()=>{
+  if(!user){$("msg").textContent="";$("login").showModal();return}
+  Auth.logout().then(()=>{setUser(null);done=true;reset();tell("Signed out.")}).catch(()=>tell("Couldn’t sign out. Try again."));
+};
+$("in").onclick=()=>auth(async()=>signedIn(await Auth.login($("email").value.trim(),$("pass").value)));
+$("up").onclick=()=>auth(async()=>{
+  await Auth.signup($("email").value.trim(),$("pass").value,{full_name:$("name").value.trim()});
+  const u=await Auth.getUser();
+  if(u)signedIn(u);else $("msg").textContent="Check your email and click the link to confirm your account.";
+});
+$("forgot").onclick=()=>auth(async()=>{await Auth.requestPasswordRecovery($("email").value.trim());$("msg").textContent="Check your email for the reset link."});
+
+function draw(list){
+  const box=$("stats");box.textContent="";
+  if(!list.length){box.append(el("p","No results yet. Chat, then press Finish & save."));return}
+  const recent=list.slice(-20),n=recent.length,x=i=>n>1?30+i*360/(n-1):210,y=v=>150-v*14;
+  const pts=recent.map((r,i)=>x(i)+","+y(avg(r))).join(" ");
+  const grid=[0,5,10].map(v=>`<line x1="30" x2="390" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="4" y="${y(v)+4}" fill="var(--mute)" font-size="12">${v}</text>`).join("");
+  const dots=recent.map((r,i)=>`<circle cx="${x(i)}" cy="${y(avg(r))}" r="4" fill="var(--pen)"/>`).join("");
+  box.append(el("p",`${list.length} saved chats · latest average ${avg(list.at(-1)).toFixed(1)}/10`));
+  box.insertAdjacentHTML("beforeend",`<svg viewBox="0 0 400 160" role="img" aria-label="Average score over your recent chats">${grid}<polyline points="${pts}" fill="none" stroke="var(--pen)" stroke-width="3"/>${dots}</svg>`);
+  for(const k of skills){
+    const now=list.at(-1)[k],diff=now-list[0][k];
+    const m=el("meter","");m.max=10;m.value=now;
+    box.append(el("div",`${k==="task"?"Handling the situation":k[0].toUpperCase()+k.slice(1)}: ${now}/10${list.length>1?` (${diff>=0?"+":""}${diff} since your first)`:""}`),m);
+  }
+  box.append(el("h3","Work on next"),el("p",list.at(-1).improve));
+  box.append(el("h3","Recent chats"));
+  for(const r of list.slice(-8).reverse())box.append(el("div",`${new Date(r.date).toLocaleDateString()} · ${r.mode} · ${r.level} · ${avg(r).toFixed(1)}/10`));
+}
+async function load(method="GET"){
+  $("stats").textContent="Loading…";
+  try{
+    await Auth.refreshSession().catch(()=>{});
+    const res=await fetch("/api/progress",{method});
+    if(!res.ok)throw 0;
+    draw(await res.json());
+  }catch(e){$("stats").textContent="Couldn’t load your progress. Sign in again and retry."}
+}
+$("progress").onclick=()=>{if(!user){$("account").onclick();return}$("board").showModal();load()};
+$("wipe").onclick=()=>{if(confirm("Delete all your saved results?"))load("DELETE")};
+(async()=>{
+  try{
+    const r=await Auth.handleAuthCallback();
+    if(r&&r.type==="recovery"){const p=prompt("Choose a new password");if(p)await Auth.updateUser({password:p})}
+    setUser(await Auth.getUser());
+  }catch(e){tell("Sign-in isn’t available: "+e.message)}
+})();
 </script>
 </body>
 </html>
