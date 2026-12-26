@@ -7,42 +7,37 @@
 <meta name="claude:search" content="An AI English coach for practising writing and speaking. Pick a scenario such as a job interview or café order, chat, get gentle grammar corrections, and receive a scored report on the conversation.">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:wght@600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#eef3f6;--card:#fff;--ink:#17263c;--mute:#56657a;--line:#c9d6de;--pen:#0f7a62;--tint:#e2f3ec;--me:#1f4e8c;--meink:#fff}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111a27;--card:#1a2636;--ink:#e8eef5;--mute:#a3b2c5;--line:#32445a;--pen:#63d3b3;--tint:#15372f;--me:#a9cbf5;--meink:#0f1d30}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#111a27;--card:#1a2636;--ink:#e8eef5;--mute:#a3b2c5;--line:#32445a;--pen:#63d3b3;--tint:#15372f;--me:#a9cbf5;--meink:#0f1d30}
-:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
-html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
-main{max-width:720px;height:100%;margin:auto;display:flex;flex-direction:column;padding:12px;gap:10px}
-h1{font:600 1.5rem Literata,Georgia,serif;margin:0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
-button[aria-pressed=true],.go{background:var(--pen);border-color:var(--pen);color:var(--bg);font-weight:700}
+:root{color-scheme:light;--bg:#f3f4fb;--card:#fff;--ink:#1b1d36;--mute:#62657f;--line:#e0e2f0;--pen:#4b45c6;--on:#fff;--good:#0d7a5f;--tint:#e3f5ee}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10111f;--card:#1a1c30;--ink:#eceefb;--mute:#a4a8c6;--line:#2e3150;--pen:#a8a3ff;--on:#14142b;--good:#63d3b3;--tint:#14352d}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:760px;height:100%;height:100dvh;margin:auto;display:flex;flex-direction:column;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+header,.row{display:flex;gap:8px;align-items:center}header{justify-content:space-between;flex-wrap:wrap}
+h1{font:600 1.5rem Literata,Georgia,serif;margin:0;color:var(--pen)}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+button{cursor:pointer}button:disabled{opacity:.5}
+button[aria-pressed=true],.go{background:var(--pen);border-color:var(--pen);color:var(--on);font-weight:700}
 :focus-visible{outline:3px solid var(--pen);outline-offset:2px}
-#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
-.msg{max-width:88%;padding:10px 14px;border-radius:14px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere}
-.me{align-self:flex-end;background:var(--me);color:var(--meink)}
-.fix{align-self:flex-end;max-width:88%;background:var(--tint);border-left:4px solid var(--pen);padding:8px 12px;border-radius:4px}
-.fix b{color:var(--pen)}
-textarea{flex:1;min-width:0;resize:none}
-#status{color:var(--mute);font-size:.9rem;min-height:1.4em}
+#chips{display:flex;gap:8px;overflow-x:auto;flex:none;padding:3px}#chips button{white-space:nowrap}
+#level{margin-left:auto;min-width:0}
+#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px}
+.msg{max-width:85%;flex:none;padding:10px 14px;border-radius:18px 18px 18px 4px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--pen);color:var(--on);border-radius:18px 18px 4px 18px}
+.fix{align-self:flex-end;max-width:85%;flex:none;background:var(--tint);border-radius:12px;padding:8px 14px;overflow-wrap:anywhere}.fix b{color:var(--good)}
+#status{color:var(--mute);font-size:.9rem;min-height:1.4em;text-align:center}
+textarea{flex:1;min-width:0;resize:none;border-radius:20px}
+#mic.on{background:#c62f45;color:#fff;animation:p 1.2s infinite}@keyframes p{50%{box-shadow:0 0 0 8px #c62f4540}}
+@media(prefers-reduced-motion:reduce){#mic.on{animation:none}}
 </style>
 </head>
 <body>
 <main>
-<div class="row" style="justify-content:space-between"><h1>SpeakWell</h1><button id="report">Get my report</button></div>
-<div class="row">
-<select id="mode" aria-label="Scenario"></select>
-<select id="level" aria-label="Your level"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select>
-<button id="write" aria-pressed="true">Writing</button><button id="speak" aria-pressed="false">Speaking</button>
-</div>
+<header><h1>SpeakWell</h1><div class="row"><button id="new">＋ New chat</button><button id="report">📊 Report</button></div></header>
+<div id="chips" role="group" aria-label="Scenario"></div>
+<div class="row"><button id="write" aria-pressed="true">✍️ Writing</button><button id="speak" aria-pressed="false">🎙️ Speaking</button><select id="level" aria-label="Your level"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select></div>
 <div id="log" aria-live="polite"></div>
 <div id="status"></div>
-<div class="row" style="flex-wrap:nowrap">
-<button id="mic" hidden>Talk</button>
-<textarea id="text" rows="2" placeholder="Type in English…" aria-label="Your message"></textarea>
-<button id="send" class="go">Send</button>
-</div>
+<div class="row"><button id="mic" hidden>🎤 Talk</button><textarea id="text" rows="2" placeholder="Type in English…" aria-label="Your message"></textarea><button id="send" class="go">Send</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -54,16 +49,16 @@ const modes={
 "College viva":["a supportive examiner asking about the student's project","Let’s begin. What is your project about?"],
 "Office email":["a manager; the learner practises writing professional emails to you","Please write me an email asking for two days of leave."],
 "Group discussion":["a group discussion partner who politely disagrees at times","Today’s topic: is online learning better than classroom learning? What do you think?"]};
-let history=[],fixes=[],speaking=false,busy=false,rec=null,session=0;
-for(const m in modes)$("mode").add(new Option(m));
+let mode="Free chat",history=[],fixes=[],speaking=false,busy=false,rec=null,session=0;
+for(const m in modes){const b=document.createElement("button");b.textContent=m;b.onclick=()=>{mode=m;reset()};$("chips").append(b)}
 
 function add(cls,text){const d=document.createElement("div");d.className=cls;d.textContent=text;$("log").append(d);$("log").scrollTop=1e9;return d}
 function say(t){if(speaking&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-IN";u.rate=.95;speechSynthesis.speak(u)}}
-function reset(){session++;history=[];fixes=[];$("log").textContent="";$("status").textContent="";const o=modes[$("mode").value][1];history.push({role:"assistant",content:o});add("msg",o);say(o)}
-function setSpeak(v){speaking=v;$("speak").setAttribute("aria-pressed",v);$("write").setAttribute("aria-pressed",!v);$("mic").hidden=!v;if(!v){rec&&rec.stop();window.speechSynthesis&&speechSynthesis.cancel()}else{say(history.at(-1).content);$("status").textContent="Press Talk, or use your keyboard’s voice typing."}}
+function reset(){stopRec();window.speechSynthesis&&speechSynthesis.cancel();$("text").value="";for(const b of $("chips").children)b.setAttribute("aria-pressed",b.textContent===mode);session++;history=[];fixes=[];$("log").textContent="";$("status").textContent="";const o=modes[mode][1];history.push({role:"assistant",content:o});add("msg",o);say(o)}
+function setSpeak(v){speaking=v;$("speak").setAttribute("aria-pressed",v);$("write").setAttribute("aria-pressed",!v);$("mic").hidden=!v;if(!v){stopRec();window.speechSynthesis&&speechSynthesis.cancel()}else{say(history.at(-1).content);$("status").textContent="Press Talk, speak, then press Stop."}}
 
 async function ask(type){
-  const res=await fetch("/api/coach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,mode:$("mode").value,level:$("level").value,speaking,history})});
+  const res=await fetch("/api/coach",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,mode,level:$("level").value,speaking,history})});
   if(!res.ok)throw{code:res.status===429?"rate_limited":"failed"};
   return res.json();
 }
@@ -72,7 +67,7 @@ function lock(v){busy=v;$("send").disabled=$("report").disabled=v}
 
 async function send(){
   const t=$("text").value.trim();if(!t||busy)return;
-  rec&&rec.stop();lock(true);const s=session;
+  stopRec();lock(true);const s=session;
   const mine=add("msg me",t);history.push({role:"user",content:t});$("text").value="";$("status").textContent="Coach is thinking…";
   try{
     const r=await ask("chat");
@@ -87,7 +82,7 @@ async function send(){
 }
 
 async function report(){
-  if(busy)return;
+  if(busy||rec)return;
   if(history.length<3){$("status").textContent="Send at least one message first.";return}
   lock(true);const s=session;$("status").textContent="Writing your report…";
   try{
@@ -108,22 +103,54 @@ Practise next: ${r.next}`);$("status").textContent="";
   finally{lock(false)}
 }
 
-$("mic").onclick=()=>{
-  if(rec){rec.stop();return}
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const no=()=>{$("status").textContent="The mic isn’t available here. Tap the text box and use your keyboard’s voice typing."};
-  if(!R)return no();
+function stopRec(){if(rec&&rec.state!=="inactive")rec.stop()}
+const tell=t=>$("status").textContent=t;
+async function toWav(blob){
+  const ac=new (window.AudioContext||window.webkitAudioContext)(),a=await ac.decodeAudioData(await blob.arrayBuffer());ac.close();
+  const off=new OfflineAudioContext(1,Math.ceil(Math.min(a.duration,60)*16000),16000),src=off.createBufferSource();
+  src.buffer=a;src.connect(off.destination);src.start();
+  const d=(await off.startRendering()).getChannelData(0);
+  if(!d.some(x=>Math.abs(x)>.01))return null;
+  const v=new DataView(new ArrayBuffer(44+d.length*2)),w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,"RIFF");v.setUint32(4,36+d.length*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,d.length*2,true);
+  d.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));
+  return new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(",")[1]);f.readAsDataURL(new Blob([v]))});
+}
+let opening=false;
+$("mic").onclick=async()=>{
+  if(rec){stopRec();return}
+  if(opening||busy)return;
+  opening=true;let stream;const s=session;
   try{
     window.speechSynthesis&&speechSynthesis.cancel();
-    const r=new R(),before=$("text").value;r.lang="en-IN";r.interimResults=true;r.continuous=true;
-    r.onresult=e=>{$("text").value=(before+" "+[...e.results].map(x=>x[0].transcript).join("")).trim()};
-    r.onerror=no;r.onend=()=>{rec=null;$("mic").textContent="Talk"};
-    r.start();rec=r;$("mic").textContent="Stop";$("status").textContent="Listening… press Stop, check the text, then Send.";
-  }catch(e){no()}
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(s!==session||!speaking){stream.getTracks().forEach(t=>t.stop());return}
+    const chunks=[],r=new MediaRecorder(stream);
+    const timer=setTimeout(()=>{if(r.state!=="inactive")r.stop()},60000);
+    r.ondataavailable=e=>chunks.push(e.data);
+    r.onstop=async()=>{
+      clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());rec=null;$("mic").textContent="🎤 Talk";$("mic").className="";
+      if(s!==session||!speaking)return;
+      lock(true);tell("Writing down what you said…");
+      try{
+        const audio=await toWav(new Blob(chunks,{type:r.mimeType}));
+        const res=audio?await fetch("/api/coach",{method:"POST",body:JSON.stringify({type:"transcribe",audio})}):null;
+        if(res&&!res.ok)throw{code:res.status===429?"rate_limited":"failed"};
+        const said=res?String((await res.json()).text||"").trim():"";
+        if(s!==session)return;
+        if(said){$("text").value=($("text").value+" "+said).trim();tell("Check the text, then press Send.")}
+        else tell("I couldn’t hear you. Check your microphone and try again.");
+      }catch(e){if(s===session)fail(e)}
+      finally{lock(false)}
+    };
+    r.start();rec=r;$("mic").textContent="⏹ Stop";$("mic").className="on";tell("Recording… press Stop when you finish.");
+  }catch(e){stream&&stream.getTracks().forEach(t=>t.stop());tell(e.name==="NotAllowedError"?"Microphone is blocked. Allow it from the lock icon in the address bar.":"Couldn’t start the microphone ("+e.name+").")}
+  finally{opening=false}
 };
 $("send").onclick=send;$("report").onclick=report;
 $("text").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}};
-$("mode").onchange=()=>{rec&&rec.stop();reset()};
+$("new").onclick=reset;
 $("write").onclick=()=>setSpeak(false);$("speak").onclick=()=>setSpeak(true);
 reset();
 </script>
