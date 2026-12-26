@@ -26,13 +26,22 @@ Check only the learner's LAST message. Be encouraging, never harsh. Return only 
 export default async (req) => {
   const key = Netlify.env.get("GEMINI_API_KEY");
   const model = Netlify.env.get("MODEL") || "gemini-3.5-flash-lite";
-  let text;
-  try { text = prompt(await req.json()); } catch { return Response.json({ error: "bad input" }, { status: 400 }); }
+  let parts;
+  try {
+    const body = await req.json();
+    if (body.type === "transcribe") {
+      if (typeof body.audio !== "string" || body.audio.length > 3000000) throw new Error("bad input");
+      parts = [
+        { text: 'Transcribe this English speech exactly as spoken. Keep every grammar mistake; do not correct anything. If there is no speech, use an empty string. Return only JSON: {"text":""}' },
+        { inlineData: { mimeType: "audio/wav", data: body.audio } }
+      ];
+    } else parts = [{ text: prompt(body) }];
+  } catch { return Response.json({ error: "bad input" }, { status: 400 }); }
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseMimeType: "application/json" } })
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json" } })
     });
     const data = await r.json();
     if (r.status === 429) return Response.json({ error: "rate_limited" }, { status: 429 });
